@@ -5,6 +5,13 @@ import {
 import { createCarMesh } from './carMesh.js';
 import { auraAudio } from './audio.js';
 import { AuraRaceEngine } from './game.js';
+import {
+  initCustomVehicles,
+  hasCustomModel,
+  exportCarToGlb,
+  importCustomGlbFile,
+  restoreOriginalCarModel
+} from './customVehicle.js';
 
 // --- Estado Global Persistente ---
 const state = {
@@ -120,7 +127,8 @@ function updateHeroInfo(carOrTrack, isTrack = false) {
   } else {
     const custom = getCarCustom(carOrTrack.id);
     const upg = custom.upgrades || { engine: 0, turbo: 0, nitro: 0, handling: 0 };
-    tagEl.textContent = `${carOrTrack.category.toUpperCase()} • ${carOrTrack.brand.toUpperCase()}`;
+    const isCustomGlb = hasCustomModel(carOrTrack.id);
+    tagEl.textContent = `${carOrTrack.category.toUpperCase()} • ${carOrTrack.brand.toUpperCase()}${isCustomGlb ? ' • 3D PERSONALIZADO' : ''}`;
     titleEl.textContent = carOrTrack.name;
     descEl.textContent = carOrTrack.desc;
     statsEl.classList.remove('hidden');
@@ -380,8 +388,91 @@ function openTuningModal() {
     updateHero3DCar();
   };
 
+  refreshGlbTuningUI(car.id);
   tuningModal.classList.remove('hidden');
 }
+
+function setGlbStatus(text, type = 'info') {
+  const el = document.getElementById('glb-status-msg');
+  if (!text) {
+    el.classList.add('hidden');
+    el.textContent = '';
+    el.className = 'status-msg hidden';
+    return;
+  }
+  el.textContent = text;
+  el.className = `status-msg${type === 'error' ? ' error' : type === 'success' ? ' success' : ''}`;
+}
+
+function refreshGlbTuningUI(carId) {
+  const isCustom = hasCustomModel(carId);
+  document.getElementById('glb-active-badge').classList.toggle('hidden', !isCustom);
+  document.getElementById('btn-restore-glb').disabled = !isCustom;
+  setGlbStatus('');
+}
+
+document.getElementById('btn-export-glb').addEventListener('click', async () => {
+  auraAudio.playClick();
+  const car = CARS.find(c => c.id === state.selectedCarId) || CARS[0];
+  try {
+    setGlbStatus('Gerando arquivo .glb...', 'info');
+    const originalMesh = createCarMesh(car, getCarCustom(car.id), false, true);
+    await exportCarToGlb(car, originalMesh);
+    setGlbStatus(`Modelo "${car.id}-aura-custom.glb" baixado com sucesso!`, 'success');
+  } catch (err) {
+    setGlbStatus(`Erro ao exportar: ${err.message || err}`, 'error');
+  }
+});
+
+const importGlbInput = document.getElementById('input-import-glb');
+document.getElementById('btn-import-glb').addEventListener('click', () => {
+  auraAudio.playClick();
+  importGlbInput.value = '';
+  importGlbInput.click();
+});
+
+importGlbInput.addEventListener('change', async () => {
+  const file = importGlbInput.files?.[0];
+  if (!file) return;
+  const car = CARS.find(c => c.id === state.selectedCarId) || CARS[0];
+  try {
+    setGlbStatus('Validando e carregando modelo .glb...', 'info');
+    const originalMesh = createCarMesh(car, getCarCustom(car.id), false, true);
+    const result = await importCustomGlbFile(
+      file,
+      car,
+      originalMesh,
+      (msg) => Promise.resolve(window.confirm(msg))
+    );
+    if (result.cancelled) {
+      setGlbStatus('Importação cancelada pelo jogador.', 'info');
+      return;
+    }
+    refreshGlbTuningUI(car.id);
+    updateHeroInfo(car, false);
+    renderCatalog();
+    const wheelsNote = result.hasNamedWheels
+      ? 'Rodas personalizadas detectadas.'
+      : 'Rodas originais do jogo mantidas.';
+    setGlbStatus(`Modelo aplicado e salvo no navegador! ${wheelsNote}`, 'success');
+  } catch (err) {
+    setGlbStatus(err.message || 'Falha ao importar o arquivo .glb.', 'error');
+  }
+});
+
+document.getElementById('btn-restore-glb').addEventListener('click', async () => {
+  auraAudio.playClick();
+  const car = CARS.find(c => c.id === state.selectedCarId) || CARS[0];
+  try {
+    await restoreOriginalCarModel(car.id);
+    refreshGlbTuningUI(car.id);
+    updateHeroInfo(car, false);
+    renderCatalog();
+    setGlbStatus('Modelo original restaurado com sucesso!', 'success');
+  } catch (err) {
+    setGlbStatus(`Erro ao restaurar: ${err.message || err}`, 'error');
+  }
+});
 
 // --- 5. Modo História ---
 let pendingChapter = null;
@@ -697,3 +788,10 @@ document.getElementById('btn-race-exit').onclick = exitRaceToMenu;
 
 // Inicialização
 syncSettingsUI();
+initCustomVehicles().then(() => {
+  const currentCar = CARS.find(c => c.id === state.selectedCarId) || CARS[0];
+  updateHeroInfo(currentCar, false);
+  if (!mainMenuEl.classList.contains('hidden')) {
+    renderCatalog();
+  }
+});

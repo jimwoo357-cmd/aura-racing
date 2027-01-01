@@ -278,6 +278,22 @@
           </label>
         </div>
       </div>
+
+      <hr class="sep" style="margin:16px 0;" />
+      <div class="tuning-glb-section">
+        <div class="tuning-glb-header">
+          <h4>Personalização Externa 3D (.GLB)</h4>
+          <span id="glb-active-badge" class="glb-badge hidden">MODELO PERSONALIZADO ATIVO</span>
+        </div>
+        <p class="glb-hint">Baixe o modelo 3D deste carro, edite em um app externo (ex: Blender) e importe em .glb (máx. 15 MB).</p>
+        <div class="tuning-glb-actions">
+          <button id="btn-export-glb" class="btn-secondary touch-btn">⬇ Baixar modelo para personalização</button>
+          <button id="btn-import-glb" class="btn-primary touch-btn">⬆ Importar carro personalizado</button>
+          <button id="btn-restore-glb" class="btn-ghost touch-btn">↺ Restaurar modelo original</button>
+          <input type="file" id="input-import-glb" accept=".glb" class="hidden" />
+        </div>
+        <div id="glb-status-msg" class="status-msg hidden" style="margin-top:10px;"></div>
+      </div>
     </div>
   </div>
 
@@ -374,6 +390,14 @@
     </div>
   </div>
 
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "/vendor/three/three.module.js",
+        "three/addons/": "/vendor/three/examples/jsm/"
+      }
+    }
+  </script>
   <script type="module" src="/js/main.js"></script>
 </body>
 </html>

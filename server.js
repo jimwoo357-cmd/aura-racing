@@ -7,6 +7,7 @@ const os = require('os');
 const PORT = process.env.PORT || 3000;
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const THREE_DIR = path.join(__dirname, 'node_modules', 'three', 'build');
+const THREE_EXAMPLES_DIR = path.join(__dirname, 'node_modules', 'three', 'examples');
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -284,7 +285,14 @@ const server = http.createServer((req, res) => {
   const urlPath = (req.url || '/').split('?')[0];
 
   let filePath;
-  if (urlPath.startsWith('/vendor/three/')) {
+  if (urlPath.startsWith('/vendor/three/examples/')) {
+    const rel = urlPath.replace('/vendor/three/examples/', '');
+    filePath = path.join(THREE_EXAMPLES_DIR, rel);
+    if (!filePath.startsWith(THREE_EXAMPLES_DIR)) {
+      res.writeHead(403);
+      return res.end('Forbidden');
+    }
+  } else if (urlPath.startsWith('/vendor/three/')) {
     const rel = urlPath.replace('/vendor/three/', '');
     filePath = path.join(THREE_DIR, rel);
     if (!filePath.startsWith(THREE_DIR)) {
