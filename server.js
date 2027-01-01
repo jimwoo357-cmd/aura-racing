@@ -314,8 +314,12 @@ const server = http.createServer((req, res) => {
       return res.end('Not found');
     }
     const ext = path.extname(filePath).toLowerCase();
+    const isManifest = path.basename(filePath).toLowerCase() === 'manifest.json' || ext === '.webmanifest';
+    const contentType = isManifest
+      ? 'application/manifest+json; charset=utf-8'
+      : (MIME_TYPES[ext] || 'application/octet-stream');
     res.writeHead(200, {
-      'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
+      'Content-Type': contentType,
       'Cache-Control': 'no-cache'
     });
     res.end(content);
