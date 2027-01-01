@@ -36,6 +36,7 @@ export class AuraRaceEngine {
 
     this.config = {
       resolution: '480x270',
+      qualityMode: 'medium',
       particles: true,
       laps: 3,
       police: true
@@ -75,20 +76,38 @@ export class AuraRaceEngine {
     this._onKeyUp = (e) => {
       this.keys[e.key.toLowerCase()] = false;
     };
+    this._onResize = () => {
+      if (!this.running) return;
+      if (this.config.qualityMode === 'very-low' || this.config.resolution === 'native') {
+        this.applyResolution(this.config.resolution, this.config.qualityMode);
+      }
+    };
     window.addEventListener('keydown', this._onKeyDown);
     window.addEventListener('keyup', this._onKeyUp);
+    window.addEventListener('resize', this._onResize);
   }
 
-  applyResolution(resPreset) {
+  applyResolution(resPreset, qualityMode = this.config.qualityMode) {
     this.config.resolution = resPreset;
+    this.config.qualityMode = qualityMode;
+    this.renderer.shadowMap.enabled = false;
+
     let w, h;
-    if (resPreset === 'native') {
+    if (qualityMode === 'very-low') {
+      // 75% da resolução da tela (pixelRatio 0.75), esticado via CSS
+      this.renderer.setPixelRatio(0.75);
       w = Math.max(320, window.innerWidth);
       h = Math.max(180, window.innerHeight);
     } else {
-      const parts = resPreset.split('x').map(Number);
-      w = parts[0] || 480;
-      h = parts[1] || 270;
+      this.renderer.setPixelRatio(1);
+      if (resPreset === 'native') {
+        w = Math.max(320, window.innerWidth);
+        h = Math.max(180, window.innerHeight);
+      } else {
+        const parts = resPreset.split('x').map(Number);
+        w = parts[0] || 480;
+        h = parts[1] || 270;
+      }
     }
     this.renderer.setSize(w, h, false);
     if (this.camera) {
@@ -106,6 +125,7 @@ export class AuraRaceEngine {
     rivalsCount = 3,
     police = true,
     resolution = '480x270',
+    qualityMode = 'medium',
     particles = true,
     onlinePlayers = [],
     localClientId = null,
@@ -114,7 +134,9 @@ export class AuraRaceEngine {
   }) {
     this.stop();
     this.mode = mode;
-    this.config = { resolution, particles, laps, police };
+    const isVeryLow = qualityMode === 'very-low';
+    const effectiveParticles = isVeryLow ? false : particles;
+    this.config = { resolution, qualityMode, particles: effectiveParticles, laps, police };
     this.onlineSendFn = onlineSendFn;
     this.onlineFinishFn = onlineFinishFn;
     this.localClientId = localClientId;
@@ -123,14 +145,14 @@ export class AuraRaceEngine {
     this.trackDef = trackDef;
 
     this.scene = new THREE.Scene();
-    this.camera = new THREE.PerspectiveCamera(66, 16 / 9, 0.4, 520);
-    this.applyResolution(resolution);
+    this.camera = new THREE.PerspectiveCamera(66, 16 / 9, 0.4, isVeryLow ? 185 : 520);
+    this.applyResolution(resolution, qualityMode);
 
-    this.track = buildTrack(this.scene, trackDef, particles);
+    this.track = buildTrack(this.scene, trackDef, effectiveParticles, qualityMode);
 
-    // Rain overlay
+    // Rain overlay (desligado no Muito Baixo)
     const rainEl = document.getElementById('rain-overlay');
-    if (trackDef.theme === 'rain' && particles) rainEl.classList.remove('hidden');
+    if (trackDef.theme === 'rain' && effectiveParticles) rainEl.classList.remove('hidden');
     else rainEl.classList.add('hidden');
 
     // Spawn Jogador
@@ -337,6 +359,11 @@ export class AuraRaceEngine {
   _loop(now) {
     if (!this.running) return;
     this.rafId = requestAnimationFrame((t) => this._loop(t));
+
+    // Limite de 30 FPS no modo Muito Baixo para estabilidade e menor aquecimento
+    if (this.config.qualityMode === 'very-low') {
+      if (now - this.lastFrameTime < 32.5) return;
+    }
 
     const dt = Math.min(0.05, (now - this.lastFrameTime) / 1000);
     this.lastFrameTime = now;
@@ -625,8 +652,9 @@ export class AuraRaceEngine {
       this.camera.updateProjectionMatrix();
     }
 
-    // Efeito visual de velocidade no Nitro
-    document.getElementById('speed-lines').style.opacity = p.usingNitro ? '0.85' : '0';
+    // Efeito visual de velocidade no Nitro (desligado no Muito Baixo)
+    const showSpeedLines = p.usingNitro && this.config.qualityMode !== 'very-low';
+    document.getElementById('speed-lines').style.opacity = showSpeedLines ? '0.85' : '0';
   }
 
   _updateHUD() {

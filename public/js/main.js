@@ -13,6 +13,46 @@ import {
   restoreOriginalCarModel
 } from './customVehicle.js';
 
+function detectDefaultQualityMode() {
+  const isSmallScreen =
+    Math.min(window.screen?.width || 1920, window.screen?.height || 1080) <= 900 ||
+    /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent || '');
+
+  let weakGpu = false;
+  try {
+    const c = document.createElement('canvas');
+    const gl = c.getContext('webgl') || c.getContext('experimental-webgl');
+    if (gl) {
+      const ext = gl.getExtension('WEBGL_debug_renderer_info');
+      const rendererStr = ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) || '') : '';
+      if (/mali-g52|mali-g51|mali-t|mali-4|adreno.*(3\d\d|4\d\d|5\d\d|610)|powervr|swiftshader|llvmpipe/i.test(rendererStr)) {
+        weakGpu = true;
+      }
+    } else {
+      weakGpu = true;
+    }
+  } catch (_) {}
+
+  const lowMemOrCpu =
+    (typeof navigator.deviceMemory === 'number' && navigator.deviceMemory <= 4) ||
+    (typeof navigator.hardwareConcurrency === 'number' && navigator.hardwareConcurrency <= 4);
+
+  if ((isSmallScreen && (weakGpu || lowMemOrCpu)) || weakGpu) {
+    return 'very-low';
+  }
+  return 'medium';
+}
+
+const savedSettingsRaw = localStorage.getItem('aura_settings');
+const defaultSettings = {
+  qualityMode: savedSettingsRaw ? 'medium' : detectDefaultQualityMode(),
+  resolution: '480x270',
+  particles: true,
+  policeFree: true,
+  laps: 3,
+  volume: 65
+};
+
 // --- Estado Global Persistente ---
 const state = {
   activeTab: 'inicio',
@@ -21,13 +61,7 @@ const state = {
   favorites: JSON.parse(localStorage.getItem('aura_favs') || '["bmw-m3-gtr","nissan-skyline-r34"]'),
   tuning: JSON.parse(localStorage.getItem('aura_tuning') || '{}'),
   completedChapters: JSON.parse(localStorage.getItem('aura_story') || '[]'),
-  settings: JSON.parse(localStorage.getItem('aura_settings') || JSON.stringify({
-    resolution: '480x270',
-    particles: true,
-    policeFree: true,
-    laps: 3,
-    volume: 65
-  }))
+  settings: { ...defaultSettings, ...JSON.parse(savedSettingsRaw || '{}') }
 };
 
 function getCarCustom(carId) {
@@ -76,7 +110,7 @@ function initHeroPreview() {
   if (heroRenderer) return;
   const canvas = document.getElementById('hero-preview-canvas');
   heroRenderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: false, powerPreference: 'high-performance' });
-  heroRenderer.setPixelRatio(1);
+  heroRenderer.setPixelRatio(state.settings.qualityMode === 'very-low' ? 0.75 : 1);
   heroScene = new THREE.Scene();
   heroCamera = new THREE.PerspectiveCamera(42, 16 / 9, 0.5, 50);
   heroCamera.position.set(4.5, 2.2, 5.2);
@@ -533,17 +567,27 @@ document.getElementById('btn-cs-start').onclick = () => {
 
 // --- 6. Configurações ---
 function syncSettingsUI() {
+  const qMode = state.settings.qualityMode || 'medium';
+  document.getElementById('cfg-quality').value = qMode;
   document.getElementById('cfg-resolution').value = state.settings.resolution;
+  document.getElementById('cfg-resolution').disabled = qMode === 'very-low';
   document.getElementById('cfg-particles').checked = state.settings.particles;
   document.getElementById('cfg-police-free').checked = state.settings.policeFree;
   document.getElementById('cfg-laps').value = String(state.settings.laps);
   document.getElementById('cfg-volume').value = String(state.settings.volume);
-  document.getElementById('menu-res-pill').textContent = `Res: ${state.settings.resolution === 'native' ? 'Nativa' : state.settings.resolution}`;
+  document.getElementById('menu-res-pill').textContent =
+    qMode === 'very-low'
+      ? 'Muito Baixo • 75% • 30 FPS'
+      : `Res: ${state.settings.resolution === 'native' ? 'Nativa' : state.settings.resolution}`;
+  if (heroRenderer) {
+    heroRenderer.setPixelRatio(qMode === 'very-low' ? 0.75 : 1);
+  }
   auraAudio.setVolume(state.settings.volume / 100);
 }
 
-['cfg-resolution', 'cfg-particles', 'cfg-police-free', 'cfg-laps', 'cfg-volume'].forEach(id => {
+['cfg-quality', 'cfg-resolution', 'cfg-particles', 'cfg-police-free', 'cfg-laps', 'cfg-volume'].forEach(id => {
   document.getElementById(id).addEventListener('change', () => {
+    state.settings.qualityMode = document.getElementById('cfg-quality').value;
     state.settings.resolution = document.getElementById('cfg-resolution').value;
     state.settings.particles = document.getElementById('cfg-particles').checked;
     state.settings.policeFree = document.getElementById('cfg-police-free').checked;
@@ -754,6 +798,7 @@ function launchRace(args) {
   engine.startRace({
     ...args,
     resolution: state.settings.resolution,
+    qualityMode: state.settings.qualityMode || 'medium',
     particles: state.settings.particles
   });
 }

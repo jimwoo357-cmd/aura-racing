@@ -1,9 +1,12 @@
 import * as THREE from '/vendor/three/three.module.js';
 
-// Gera pistas 3D em circuito fechado para os 8 temas, com geometria otimizada para PC antigo
-export function buildTrack(scene, trackDef, enableParticles = true) {
+// Gera pistas 3D em circuito fechado para os 8 temas, com geometria otimizada para PC antigo e celular fraco
+export function buildTrack(scene, trackDef, enableParticles = true, qualityMode = 'medium') {
+  const isVeryLow = qualityMode === 'very-low';
   scene.background = new THREE.Color(trackDef.skyColor);
-  scene.fog = new THREE.Fog(trackDef.fogColor, 90, 420);
+  scene.fog = isVeryLow
+    ? new THREE.Fog(trackDef.fogColor, 42, 175)
+    : new THREE.Fog(trackDef.fogColor, 90, 420);
 
   // Luzes leves
   const ambient = new THREE.AmbientLight(0xffffff, trackDef.ambientIntensity);
@@ -129,7 +132,7 @@ export function buildTrack(scene, trackDef, enableParticles = true) {
   scene.add(gantry);
 
   // Cenário temático (prédios, árvores, pedras, postes)
-  populateScenery(scene, samples, trackDef.theme, ROAD_HALF_WIDTH, enableParticles);
+  populateScenery(scene, samples, trackDef.theme, ROAD_HALF_WIDTH, enableParticles, qualityMode);
 
   return {
     curve,
@@ -202,8 +205,9 @@ function getControlPoints(theme) {
   }
 }
 
-function populateScenery(scene, samples, theme, roadHalf, enableParticles) {
-  const step = enableParticles ? 6 : 10;
+function populateScenery(scene, samples, theme, roadHalf, enableParticles, qualityMode = 'medium') {
+  const isVeryLow = qualityMode === 'very-low';
+  const step = isVeryLow ? 14 : (enableParticles ? 6 : 10);
   const isCity = theme === 'night' || theme === 'urban' || theme === 'rain';
   const isTree = theme === 'mountain' || theme === 'circuit' || theme === 'beach';
 
@@ -221,19 +225,21 @@ function populateScenery(scene, samples, theme, roadHalf, enableParticles) {
   for (let i = 0; i < samples.length; i += step) {
     const s = samples[i];
     for (const side of [-1, 1]) {
-      const dist = roadHalf + 10 + ((i * 17 + (side > 0 ? 7 : 3)) % 22);
+      const dist = isVeryLow
+        ? roadHalf + 9 + ((i * 7) % 6)
+        : roadHalf + 10 + ((i * 17 + (side > 0 ? 7 : 3)) % 22);
       const px = s.pos.x + s.right.x * side * dist;
       const pz = s.pos.z + s.right.z * side * dist;
 
       if (isCity) {
-        const h = 16 + ((i * 13) % 44);
+        const h = isVeryLow ? (14 + ((i * 13) % 20)) : (16 + ((i * 13) % 44));
         const w = 10 + ((i * 7) % 10);
         const b = new THREE.Mesh(boxGeo, i % 2 === 0 ? cityMatA : cityMatB);
         b.scale.set(w, h, w);
         b.position.set(px, h * 0.5, pz);
         scene.add(b);
 
-        if (theme === 'night' && i % (step * 2) === 0) {
+        if (!isVeryLow && theme === 'night' && i % (step * 2) === 0) {
           const strip = new THREE.Mesh(boxGeo, neonMat);
           strip.scale.set(w + 0.3, 0.7, w + 0.3);
           strip.position.set(px, h * 0.75, pz);

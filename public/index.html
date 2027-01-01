@@ -183,8 +183,16 @@
         </div>
         <div class="config-grid">
           <div class="online-card">
-            <h3>Resolução da Tela 3D</h3>
-            <label>Preset de Resolução (Menor = Mais FPS)
+            <h3>Qualidade & Resolução da Tela 3D</h3>
+            <label>Modo de Qualidade
+              <select id="cfg-quality">
+                <option value="very-low">Muito Baixo (Celular Fraco / Mali-G52 • 75% Res • 30 FPS)</option>
+                <option value="low">Baixo (PC Antigo • 60 FPS)</option>
+                <option value="medium" selected>Médio (Equilibrado)</option>
+                <option value="high">Alto (Máxima Visibilidade)</option>
+              </select>
+            </label>
+            <label>Preset de Resolução (quando não estiver no Muito Baixo)
               <select id="cfg-resolution">
                 <option value="320x180">Ultra Baixa — 320×180 (PC Antigo / Máximo FPS)</option>
                 <option value="480x270" selected>Muito Baixa — 480×270 (Recomendado PC Fraco)</option>
